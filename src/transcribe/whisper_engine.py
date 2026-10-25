@@ -11,7 +11,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 _MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
+_SAMPLE_RATE = 16000
+# Whisper dili 30 sn'lik bir pencereden algılar. faster-whisper varsayılanı yalnızca
+# ilk pencereye bakar; toplantı başındaki İngilizce video/selamlaşma tüm kaydı
+# İngilizceye çevirtiyordu. Konuşmanın geneline yayılmış pencerelerle oylama yapıyoruz.
+_WINDOW = 30 * _SAMPLE_RATE
+_DETECTION_WINDOWS = 8
 
 
 @dataclass
@@ -62,11 +70,18 @@ class WhisperEngine:
     ) -> TranscriptResult:
         """Ses dosyasını transkript eder.
 
-        language None ise Whisper dili otomatik algılar (Türkçe dahil).
+        language None ise dil, konuşmanın geneline yayılmış pencerelerden algılanır.
         on_progress verilirse 0.0-1.0 arası ilerleme bildirilir (segment sonu / ses süresi).
         """
+        from faster_whisper import decode_audio
+
+        audio = decode_audio(str(audio_path), sampling_rate=_SAMPLE_RATE)
+        detected = None
+        if language is None:
+            detected = self._detect_language(self._speech_audio(audio))
+            language = detected[0] if detected else None
         segments_iter, info = self._model.transcribe(
-            str(audio_path),
+            audio,
             language=language,
             vad_filter=True,  # sessiz bölümleri atla (toplantılarda uzun boşluklar olur)
         )
@@ -80,5 +95,44 @@ class WhisperEngine:
         return TranscriptResult(
             segments=segments,
             language=info.language,
-            language_probability=info.language_probability,
+            language_probability=detected[1] if detected else info.language_probability,
         )
+
+    def _speech_audio(self, audio: np.ndarray) -> np.ndarray:
+        """Sessiz bölümleri atılmış ses (dil algılama sessizliğe/gürültüye bakmasın)."""
+        from faster_whisper.vad import collect_chunks, get_speech_timestamps
+
+        chunks = get_speech_timestamps(audio, sampling_rate=_SAMPLE_RATE)
+        if not chunks:
+            return audio[:0]
+        return np.concatenate(collect_chunks(audio, chunks, sampling_rate=_SAMPLE_RATE)[0])
+
+    def _detect_language(self, speech: np.ndarray) -> tuple[str, float] | None:
+        """Pencerelerin dil olasılıklarının ortalamasında en yüksek dili döndürür."""
+        if len(speech) == 0:
+            return None
+        windows = [
+            dict(self._model.detect_language(audio=speech[start : start + _WINDOW])[2])
+            for start in window_starts(len(speech), _WINDOW, _DETECTION_WINDOWS)
+        ]
+        return vote(windows)
+
+
+def window_starts(total: int, window: int, count: int) -> list[int]:
+    """total uzunluğa eşit aralıklarla yayılmış en fazla count pencere başlangıcı."""
+    if total <= window:
+        return [0]
+    n = min(count, -(-total // window))
+    if n == 1:
+        return [0]
+    return [round(i * (total - window) / (n - 1)) for i in range(n)]
+
+
+def vote(windows: list[dict[str, float]]) -> tuple[str, float]:
+    """Pencere başına dil olasılıklarını ortalar; (dil, ortalama olasılık) döndürür."""
+    totals: dict[str, float] = {}
+    for probs in windows:
+        for lang, prob in probs.items():
+            totals[lang] = totals.get(lang, 0.0) + prob
+    lang = max(totals, key=totals.__getitem__)
+    return lang, totals[lang] / len(windows)
