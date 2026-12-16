@@ -18,7 +18,10 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller başarısız" }
 if ($env:SELF_TEST_MODEL) {
   Write-Host "==> Self-test (paketlenmiş exe)"
   $Out = Join-Path $Root "build\selftest.txt"
-  $p = Start-Process -FilePath "dist\Transkript\Transkript.exe" -ArgumentList "--self-test", "`"$env:SELF_TEST_MODEL`"", "`"$env:SELF_TEST_AUDIO`"", "`"$Out`"" -Wait -PassThru
+  $p = Start-Process -FilePath "dist\Transkript\Transkript.exe" -ArgumentList "--self-test", "`"$env:SELF_TEST_MODEL`"", "`"$env:SELF_TEST_AUDIO`"", "`"$Out`"" -PassThru
+  $finished = $p.WaitForExit(600000)
+  if (Test-Path "$Out.log") { Write-Host "Self-test adımları:"; Get-Content "$Out.log" | Out-Host }
+  if (-not $finished) { $p.Kill(); throw "Self-test 10 dakikada bitmedi" }
   if ($p.ExitCode -ne 0) { throw "Self-test çıkış kodu $($p.ExitCode)" }
   $Text = Get-Content $Out -Raw -Encoding utf8
   Write-Host "Self-test transkripti: $Text"

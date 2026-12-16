@@ -114,6 +114,8 @@ jobs:
 
   release:
     needs: [macos, windows]
+    # Mac imzası/notarization Apple hesabına bağlı (sözleşme, sertifika); takılırsa Windows yine yayınlansın
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -26,6 +26,7 @@ exe = EXE(
     exclude_binaries=True,
     name="Transkript",
     console=False,
+    disable_windowed_traceback=True,  # hata kutusu açıp beklemesin (self-test CI'da takılırdı); hata log'a yazılır
     icon=str(ROOT / "build" / "Transkript.ico"),
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="Transkript")
