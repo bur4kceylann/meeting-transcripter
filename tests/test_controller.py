@@ -192,10 +192,14 @@ def test_full_flow_writes_outputs_and_notifies(env):
     env.runner.run_all()
     assert c.state.phase is Phase.IDLE
     out = env.tmp / "out"
-    assert (out / "kayit_20261006_143000.wav").is_file()
-    txt = out / "kayit_20261006_143000.txt"
-    assert txt.read_text(encoding="utf-8").strip() == "Bütçeyi konuştuk."
-    assert (out / "kayit_20261006_143000.srt").is_file()
+    txt = out / "2026-10-06 14.30 - Toplantı.txt"
+    assert txt.read_text(encoding="utf-8-sig").splitlines() == [
+        "Toplantı",
+        "Tarih: 06.10.2026 14:30   Süre: 0:01",
+        "",
+        "[0:00] Bütçeyi konuştuk.",
+    ]
+    assert (out / "Ses kayıtları" / "2026-10-06 14.30 - Toplantı.flac").is_file()
     assert env.listener.ready == [txt]
     assert c.latest_transcript() == txt
     assert env.engine_dirs == [env.models.model_dir]
@@ -234,7 +238,7 @@ def test_interruption_after_user_stopped_is_ignored(env):
     c.toggle()  # kullanıcı aynı anda durdurdu
     env.runner.run_all()
     assert len(env.engine.calls) == 1
-    assert len(list((env.tmp / "out").glob("*.wav"))) == 1
+    assert len(list((env.tmp / "out" / "Ses kayıtları").glob("*.flac"))) == 1
 
 
 def test_wav_write_failure_falls_back_to_app_folder(env):
@@ -245,9 +249,9 @@ def test_wav_write_failure_falls_back_to_app_folder(env):
     c.toggle()
     c.toggle()
     env.runner.run_all()
-    wavs = list((env.tmp / "fallback").glob("*.wav"))
-    assert len(wavs) == 1
-    assert wavs[0].with_suffix(".txt").is_file()
+    audio = list((env.tmp / "fallback" / "Ses kayıtları").glob("*.flac"))
+    assert len(audio) == 1
+    assert (env.tmp / "fallback" / f"{audio[0].stem}.txt").is_file()
     assert any(t == "Kayıt farklı klasöre kaydedildi" for t, _ in env.listener.messages)
 
 
@@ -347,15 +351,15 @@ def test_engine_failure_keeps_wav(env):
     env.runner.run_all()
     assert c.state.phase is Phase.IDLE
     assert env.listener.messages[-1][0] == "Bir sorun oluştu"
-    assert list((env.tmp / "out").glob("*.wav"))
+    assert list((env.tmp / "out" / "Ses kayıtları").glob("*.flac"))
 
 
-def test_shutdown_while_recording_saves_wav_without_transcribing(env):
+def test_shutdown_while_recording_saves_audio_without_transcribing(env):
     c = env.make()
     c.start()
     c.toggle()
     c.shutdown()
-    assert list((env.tmp / "out").glob("*.wav"))
+    assert list((env.tmp / "out" / "Ses kayıtları").glob("*.flac"))
     assert not env.runner.jobs
 
 
@@ -372,3 +376,74 @@ def test_latest_transcript_falls_back_to_newest_file(env):
 
 def test_latest_transcript_none_when_empty(env):
     assert env.make().latest_transcript() is None
+
+
+def test_meeting_title_names_the_files(env):
+    c = env.make()
+    c.start()
+    c.toggle()
+    c.set_title("Yatırımcı görüşmesi: Ayşe / Q1")  # Windows'ta yasak karakterler temizlenir
+    c.toggle()
+    env.runner.run_all()
+    out = env.tmp / "out"
+    txt = out / "2026-10-06 14.30 - Yatırımcı görüşmesi Ayşe Q1.txt"
+    assert env.listener.ready == [txt]
+    assert txt.read_text(encoding="utf-8-sig").startswith("Yatırımcı görüşmesi Ayşe Q1\n")
+    assert (out / "Ses kayıtları" / f"{txt.stem}.flac").is_file()
+
+
+def test_title_typed_while_transcribing_is_used(env):
+    c = env.make()
+    c.start()
+    c.toggle()
+    c.toggle()
+    c.set_title("Haftalık sync")  # kullanıcı metne çevrilirken yazdı
+    env.runner.run_all()
+    assert env.listener.ready[0].name == "2026-10-06 14.30 - Haftalık sync.txt"
+
+
+def test_same_name_twice_does_not_overwrite(env):
+    c = env.make()
+    c.start()
+    for _ in range(2):
+        c.set_title("Sync")
+        c.toggle()
+        c.toggle()
+        env.runner.run_all()
+    names = sorted(p.name for p in env.listener.ready)
+    assert names == ["2026-10-06 14.30 - Sync (2).txt", "2026-10-06 14.30 - Sync.txt"]
+
+
+def test_output_dir_can_change(env):
+    c = env.make()
+    c.start()
+    c.set_output_dir(env.tmp / "Drive")
+    c.toggle()
+    c.toggle()
+    env.runner.run_all()
+    assert env.listener.ready[0].parent == env.tmp / "Drive"
+
+
+def test_audio_is_stored_as_16khz_flac(env):
+    import soundfile as sf
+
+    env.capture.samplerate = 48000
+    env.capture.audio = (np.sin(np.linspace(0, 600, 48000)) * 0.3).astype(np.float32)
+    c = env.make()
+    c.start()
+    c.toggle()
+    c.toggle()
+    env.runner.run_all()
+    flac = next((env.tmp / "out" / "Ses kayıtları").glob("*.flac"))
+    info = sf.info(str(flac))
+    assert (info.samplerate, info.format, info.subtype) == (16000, "FLAC", "PCM_16")
+    assert abs(info.duration - 1.0) < 0.01
+
+
+def test_mic_failure_is_reported_but_recording_continues(env):
+    env.capture.mic_error = "izin yok"
+    c = env.make()
+    c.start()
+    c.toggle()
+    assert c.state.phase is Phase.RECORDING
+    assert env.listener.messages[-1][0] == "Mikrofon açılamadı"

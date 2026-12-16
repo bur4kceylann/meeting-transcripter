@@ -41,3 +41,14 @@ def get_capture_class():
 
         return LinuxCapture
     raise UnsupportedPlatformError(f"Desteklenmeyen platform: {system}")
+
+
+def get_mic_class():
+    """Çalışılan OS'a uygun mikrofon Capture sınıfını döndürür."""
+    if platform.system() == "Windows":
+        from .capture_windows import WindowsMicCapture
+
+        return WindowsMicCapture
+    from .capture_mic import PortAudioMicCapture
+
+    return PortAudioMicCapture

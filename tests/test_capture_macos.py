@@ -14,6 +14,13 @@ from src.audio.capture_macos import MacOSCapture
 from src.audio.platform_detect import CapturePermissionError
 
 
+@pytest.fixture(autouse=True)
+def frozen_clock(request, monkeypatch):
+    """Protokol testlerinde boşluk doldurma devreye girmesin (zaman akmıyor say)."""
+    if "real_clock" not in request.keywords:
+        monkeypatch.setattr("src.audio.capture_macos._monotonic", lambda: 0.0)
+
+
 def _fake_helper(tmp_path, body: str):
     script = tmp_path / "fake_tap"
     script.write_text(
@@ -224,3 +231,21 @@ def test_header_timeout_raises_instead_of_hanging(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         MacOSCapture(helper=helper).start()
     assert time.monotonic() - started < 3
+
+
+@pytest.mark.real_clock
+def test_silence_without_data_is_filled_to_wall_clock(tmp_path):
+    # Process Tap hiç ses çalmayan anlarda veri göndermez; kayıt süresi kısalmamalı
+    helper = _fake_helper(
+        tmp_path,
+        """
+        header(16000, 1)
+        time.sleep(0.6)                                  # sessizlik: veri yok
+        out.write(struct.pack('<f', 0.5) * 1600); out.flush()   # 0.1 sn ses
+        while True: time.sleep(0.05)
+        """,
+    )
+    audio = _record(MacOSCapture(helper=helper), seconds=1.2)
+    assert 1.1 < audio.size / 16000 < 1.4
+    first_sound = np.argmax(audio > 0.4) / 16000
+    assert 0.45 < first_sound < 0.75

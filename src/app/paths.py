@@ -37,6 +37,37 @@ class AppPaths:
         return self
 
 
+def _windows_documents() -> Path | None:
+    """Windows'un gerçek Belgeler klasörü (OneDrive'a taşınmış olabilir)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD),
+                        ("d4", ctypes.c_ubyte * 8)]
+
+        # FOLDERID_Documents {FDD39AD0-238F-46AF-ADB4-6C85480369C7}
+        folder = GUID(0xFDD39AD0, 0x238F, 0x46AF, (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(folder), 0, None, ctypes.byref(out)) != 0:
+            return None
+        try:
+            return Path(out.value)
+        finally:
+            ctypes.windll.ole32.CoTaskMemFree(out)
+    except Exception:
+        return None
+
+
+def documents_dir(platform: str, home: Path) -> Path:
+    if platform == "win32" and sys.platform == "win32":
+        found = _windows_documents()
+        if found:
+            return found
+    return home / "Documents"
+
+
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
@@ -59,7 +90,7 @@ def resolve(
             logs=_PROJECT_ROOT / "logs",
             state=_PROJECT_ROOT / ".state",
         )
-    output = home / "Documents" / "Transkriptler"
+    output = documents_dir(platform, home) / "Transkriptler"
     if platform == "darwin":
         support = home / "Library" / "Application Support" / APP_NAME
         return AppPaths(models=support / "models", output=output,

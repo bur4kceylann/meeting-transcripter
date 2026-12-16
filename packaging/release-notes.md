@@ -1,17 +1,14 @@
-## Kurulum (Mac)
+## İndir
 
-1. Aşağıdaki **Assets** bölümünden `Transkript-….dmg` dosyasını indir ve çift tıkla.
-2. Açılan pencerede **Transkript** simgesini **Applications** klasörüne sürükle.
-3. Uygulamalar'dan **Transkript**'i aç. Ekranın üstündeki menü çubuğunda bir simge belirir
-   ve model bir kereliğine indirilir (yaklaşık 1.5 GB, birkaç dakika).
-4. "Hazır" bildirimi gelince 🎙 simgesine tıkla → **Kaydı Başlat**.
-   İlk kayıtta Mac "sistem sesi kaydı" izni sorar: **İzin Ver**.
+- **Windows 10/11:** `Transkript-Windows-Kurulum.exe` - çift tıkla, "Windows bilgisayarınızı korudu" çıkarsa **Ek bilgi → Yine de çalıştır**.
+- **Mac (M1 ve sonrası, macOS 14.4+):** `Transkript-Mac.dmg` - aç, Transkript'i Applications'a sürükle.
+
+İlk açılışta konuşma modeli bir kereliğine indirilir (1,6 GB).
 
 ## Kullanım
 
-- 🎙 → **Kaydı Başlat**: toplantı veya video sesi kaydedilir (🔴 süre görünür).
-- 🎙 → **Kaydı Durdur**: metin hazırlanır (⏳ yüzde görünür), bitince dosya kendiliğinden açılır.
-- Tüm transkriptler **Belgeler > Transkriptler** klasöründe.
+1. Toplantı başlayınca Transkript'i aç, **kırmızı düğmeye** bas.
+2. **Toplantının adı**'nı yaz (kayıt sırasında da olur).
+3. Bitince düğmeye tekrar bas. Metin **Belgeler → Transkriptler** klasörüne toplantının adıyla kaydedilir.
 
-Gereksinim: Apple Silicon (M1 ve sonrası) Mac, macOS 14.4 veya daha yeni.
-Bir sorun olursa menüden **Hata Kaydını Göster**'e tıklayıp açılan klasördeki dosyayı gönder.
+Ayrıntılar: [README](https://github.com/bur4kceylann/meeting-transcripter#readme)

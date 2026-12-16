@@ -9,6 +9,9 @@ ya da çöktü) yeniden başlatılır ve kayıt kesintisiz devam eder; yeni ciha
 örnekleme hızı farklıysa ses ilk hıza dönüştürülür. Yeniden başlatma da
 başarısız olursa `on_interrupted` çağrılır; o ana kadarki ses korunur.
 
+Hiç ses çalmayan anlarda yardımcı veri göndermez; bu boşluklar gerçek süreye göre
+sessizlikle doldurulur, böylece kayıt süresi duvar saatiyle aynı kalır.
+
 Bellek için ses okunurken mono'ya indirilir (1 saatlik 48 kHz kayıt ~690 MB).
 """
 
@@ -35,6 +38,12 @@ _READ_SIZE = 64 * 1024
 _HEADER_TIMEOUT = 10.0  # sn; coreaudiod takılırsa menü çubuğu donmasın
 _RESTART_ATTEMPTS = 3
 _RESTART_DELAY = 0.5  # sn; cihaz değişiminin oturması için
+# Process Tap hiç ses çalmayan anlarda veri göndermez. Sessizlik kayıttan düşerse
+# zaman çizelgesi kısalır ve mikrofonla birleştirilen kayıtta konuşmaların sırası
+# kayar. Gelen veri gerçek zamanın bu kadar gerisindeyse arası sessizlikle doldurulur
+# (eşik, boru tamponunun yol açtığı normal gecikmenin üstünde).
+_GAP_THRESHOLD = 0.3  # sn
+_monotonic = time.monotonic  # testlerde sabitlenebilsin
 
 
 def _default_helper() -> Path:
@@ -75,6 +84,20 @@ class MacOSCapture:
         self._reader: threading.Thread | None = None
         self._stopping = False
         self._chunks: list[np.ndarray] = []
+        self._frames = 0
+        self._t0 = 0.0
+        self._clock = _monotonic
+
+    def _append(self, mono: np.ndarray) -> None:
+        self._chunks.append(mono)
+        self._frames += mono.size
+
+    def _fill_gap(self, upcoming: int = 0, threshold: float = _GAP_THRESHOLD) -> None:
+        """Gelen veri duvar saatinin gerisindeyse aradaki süreyi sessizlikle doldurur."""
+        expected = int((self._clock() - self._t0) * self.samplerate) - upcoming
+        missing = expected - self._frames
+        if missing > threshold * self.samplerate:
+            self._append(np.zeros(missing, dtype=np.float32))
 
     def device_hint(self) -> str:
         return f"Sistem sesi (Core Audio Process Tap) @ {self.samplerate} Hz, {self.channels} kanal"
@@ -111,8 +134,10 @@ class MacOSCapture:
 
     def start(self) -> None:
         self._chunks = []
+        self._frames = 0
         self._stopping = False
         proc, self.samplerate, self.channels = self._spawn()
+        self._t0 = self._clock()
         self._proc = proc
         self._reader = threading.Thread(
             target=self._read_loop, args=(proc, self.samplerate, self.channels), daemon=True
@@ -129,7 +154,9 @@ class MacOSCapture:
             if usable:
                 frames = np.frombuffer(data[:usable], dtype="<f4").reshape(-1, channels)
                 mono = frames.mean(axis=1, dtype=np.float32)
-                self._chunks.append(_resample(mono, rate, self.samplerate))
+                mono = _resample(mono, rate, self.samplerate)
+                self._fill_gap(upcoming=mono.size)
+                self._append(mono)
 
     def _read_loop(self, proc: subprocess.Popen, rate: int, channels: int) -> None:
         while True:
@@ -184,7 +211,9 @@ class MacOSCapture:
             self._reader.join(timeout=10)
         self._reader = None
         self._proc = None
+        self._fill_gap(threshold=0.0)  # son sesten durdurma anına kadarki sessizlik
         chunks, self._chunks = self._chunks, []
+        self._frames = 0
         if not chunks:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(chunks).astype(np.float32, copy=False)

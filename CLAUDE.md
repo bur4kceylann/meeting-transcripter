@@ -1,28 +1,34 @@
-# CLAUDE.md — Proje Bağlamı
+# CLAUDE.md - Proje Bağlamı
 
 Bu dosya Claude Code tarafından otomatik okunur. Projenin amacını, mimarisini ve
 kurallarını burada tanımlıyoruz.
 
 ## Proje Amacı
 
-Platformdan bağımsız (Windows, macOS, Linux) çalışan bir CLI aracı.
-Bilgisayarın **çıkış sesini** (mikrofon DEĞİL — hoparlörden/sistemden çıkan ses,
-yani "loopback") yakalar ve **yerel olarak** (offline, API kullanmadan)
-faster-whisper ile metne çevirir.
+Windows ve macOS'ta teknik bilmeyen birinin de kullanabildiği, tek pencereli bir
+toplantı transkript uygulaması (Linux ve CLI de çalışır). Bilgisayarın **çıkış sesini**
+(loopback: karşı tarafın sesi) ve isteğe bağlı olarak **mikrofonu** (kullanıcının
+kendi sesi) yakalar, birleştirir ve **yerel olarak** (offline, API kullanmadan)
+faster-whisper ile metne çevirir. Transkript toplantının adıyla kaydedilir.
 
 Sadece transkript çıktısı isteniyor. **Özet / LLM / bulut API YOK.** Maliyet $0.
 
 ## Kesin Kurallar (bunlara uy)
 
 - Hiçbir bulut STT veya LLM API'si kullanma. Her şey yerel çalışacak.
-- Mikrofon değil, **sistem sesi (loopback)** yakalanacak.
+- Sistem sesi (loopback) her zaman yakalanır; mikrofon varsayılan açık, arayüzden kapatılabilir.
+  İkisi `src/audio/mix.py` ile 16 kHz'de birleştirilir. Kayıt süresi duvar saatiyle aynı
+  kalmalı (sessizlik düşerse mikrofonla hizalama bozulur): capture modülleri boşlukları doldurur.
+- Testlerde hoparlörden ses çalma (`say`, `afplay` yok). Kaliteyi `output/` içindeki gerçek
+  kayıtları yeniden çevirip mevcut transkriptlerle karşılaştırarak ölç.
 - Platforma özgü kod `src/audio/` altında izole edilecek; ortak kod OS bilmemeli.
 - Model dosyaları (`models/`) ve ses kayıtları git'e commit edilmeyecek.
 - Türkçe dahil çok dilli transkript desteklenecek (Whisper dili otomatik algılar).
 
 ## Hedef Platformlar ve Ses Yakalama Yöntemi
 
-- **Windows** → WASAPI loopback (native, ek sürücü gerekmez). `soundcard` kütüphanesi.
+- **Windows** → WASAPI loopback + mikrofon (ek sürücü gerekmez). `soundcard` kütüphanesi;
+  COM'u bozmamak için yalnızca kayıt thread'inde import edilir.
 - **macOS** → Core Audio Process Tap (macOS 14.4+, sürücü gerekmez). `tools/audio_tap` (Swift)
   yardımcısı stdout'a PCM yazar, `capture_macos.py` okur.
 - **Linux** → PulseAudio / PipeWire "monitor" kaynağı. `sounddevice`.
@@ -32,9 +38,12 @@ Sadece transkript çıktısı isteniyor. **Özet / LLM / bulut API YOK.** Maliye
 ## Teknoloji Yığını
 
 - Dil: **Python 3.10+**
-- STT: **faster-whisper** (CTranslate2 tabanlı, whisper.cpp'nin hızlı Python sürümü)
-- Ses: **soundcard** (Windows loopback) + **sounddevice** (Linux) + **tools/audio_tap** (macOS)
-- Çıktı: `.txt` ve zaman damgalı `.srt`
+- STT: **faster-whisper**, model `large-v3-turbo` (sabit commit, `model_manager.py`), CPU int8.
+  Ayarlar `whisper_engine.TRANSCRIBE_OPTIONS`; gerekçesi ve ölçümü yorumda.
+- Ses: **soundcard** (Windows) + **sounddevice** (Linux, macOS mikrofon) + **tools/audio_tap** (macOS sistem sesi)
+- Arayüz: **tkinter** (`src/ui/window.py`), her iki OS'ta aynı; açık tema sabit.
+- Çıktı: `Belgeler/Transkriptler/<YYYY-MM-DD HH.MM> - <toplantı adı>.txt` (başlık + zaman damgalı
+  paragraflar, UTF-8 BOM) ve `Ses kayıtları/` altında aynı adla 16 kHz FLAC. CLI ayrıca `.srt` yazar.
 
 ## Klasör Yapısı
 
@@ -49,14 +58,18 @@ transcript-tool/
 │   │   ├── controller.py        # durum makinesi: kayıt → transkript → dosya
 │   │   ├── model_manager.py     # model hazır mı / ilerlemeli indirme
 │   │   ├── paths.py             # paketli / kaynak klasörleri
+│   │   ├── settings.py          # kayıt klasörü, mikrofon ayarı (JSON)
 │   │   └── logging_setup.py
 │   ├── ui/                      # ince platform kabukları
-│   │   ├── menubar_macos.py     # macOS menü çubuğu (rumps)
-│   │   ├── macos_system.py      # bildirim, oturum açılışında başlatma
-│   │   └── status_text.py       # durum → menü metinleri
+│   │   ├── window.py            # tek pencereli arayüz (Windows + macOS)
+│   │   ├── system.py            # dosya/klasör açma, izin bağlantıları, düşük öncelik
+│   │   └── status_text.py       # durum → arayüz metinleri
 │   ├── audio/
 │   │   ├── platform_detect.py   # OS algıla, doğru capture modülünü döndür
-│   │   ├── capture_windows.py   # WASAPI loopback
+│   │   ├── capture_windows.py   # WASAPI loopback + mikrofon
+│   │   ├── capture_mic.py       # macOS/Linux mikrofon (PortAudio)
+│   │   ├── mix.py               # yeniden örnekleme + sistem/mikrofon karışımı
+│   │   ├── meeting_detect.py    # açık Zoom/Teams/Meet'ten toplantı adı önerisi
 │   │   ├── capture_macos.py     # tools/audio_tap'ten PCM okur
 │   │   └── capture_linux.py     # PulseAudio monitor
 │   ├── transcribe/
@@ -65,31 +78,14 @@ transcript-tool/
 │       └── writer.py            # .txt / .srt yazma
 ├── tools/
 │   └── audio_tap.swift          # Core Audio Process Tap yardımcısı
-├── packaging/                   # PyInstaller spec, imzalama/DMG/notarization betiği
+├── packaging/                   # PyInstaller spec'leri, Mac DMG (imzalı) + Windows Inno Setup
 ├── models/                      # (gitignore) indirilen Whisper modelleri
 └── tests/
 ```
 
-## Geliştirme Sırası (bu sırayla ilerle)
-
-1. `requirements.txt`, `.gitignore` ve klasör iskeleti.
-2. `platform_detect.py` — OS algılama + arayüz sözleşmesi (her capture modülü aynı
-   fonksiyon imzasını sağlamalı: örn. `record(callback)` / `stop()`).
-3. Önce **geliştiricinin kendi OS'una** ait capture modülünü yaz ve TEST ET.
-4. `whisper_engine.py` — yakalanan ses parçalarını faster-whisper'a verip metin döndür.
-5. `writer.py` — sonucu .txt ve .srt olarak kaydet.
-6. `main.py` — hepsini birleştiren CLI (başlat / durdur / dosyaya yaz).
-7. Diğer platformların capture modüllerini sonradan ekle.
-
-## Çalışma Modu Kararı
-
-İlk sürüm **kayıt-sonrası (post-hoc)** transkript üretsin: ses yakalanır, durdurulunca
-tek seferde transkript edilir. Gerçek zamanlı (canlı akan) mod v2'ye bırakılabilir.
-
 ## Test / Doğrulama
 
-Her modülü yazdıktan sonra küçük bir manuel testle çalıştığını doğrula
-(örn. 10 saniye sistem sesi yakala → dosyaya WAV yaz → oynat → doğru mu?).
-Bir sonraki modüle geçmeden önce mevcut modülün çalıştığından emin ol.
+Değişikliği gerçek uygulamada uçtan uca doğrula (`python src/ui/window.py`). Transkript
+kalitesini `output/` içindeki gerçek toplantı kayıtlarıyla ölç; hoparlörden ses çalma.
 
 Birim testleri: `pytest`. Gerçek ses/model gerektirenler: `pytest -m e2e`. Dağıtım: `docs/release.md`.

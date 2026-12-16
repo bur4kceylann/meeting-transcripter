@@ -1,4 +1,9 @@
-# Sürüm Çıkarma (macOS)
+# Sürüm Çıkarma (macOS + Windows)
+
+`v*` etiketi `release` iş akışını başlatır: macOS'ta imzalı + notarize `Transkript-Mac.dmg`,
+Windows'ta `Transkript-Windows-Kurulum.exe` (PyInstaller + Inno Setup) üretilir; ikisi de
+paketlenmiş halde self-test'ten geçer ve aynı GitHub Release'e yüklenir. Dosya adları sabittir,
+README'deki `releases/latest/download/...` bağlantıları her sürümde çalışır.
 
 ## Bir kerelik kurulum
 
@@ -32,8 +37,9 @@
 2. Etiketle: `git tag v0.1.1 && git push origin v0.1.1`
 3. Actions'taki `release` işini izle: `gh run watch`
 4. Release sayfasındaki `.dmg`'yi indirip doğrula:
-   `spctl -a -vv -t open --context context:primary-signature Transkript-0.1.1.dmg`
+   `spctl -a -vv -t open --context context:primary-signature Transkript-Mac.dmg`
 5. Kullanıcıya Release linkini gönder; güncelleme = yeni `.dmg`'yi indirip uygulamayı üstüne sürüklemek.
 
 ## Yerelde derleme
-`bash packaging/build_macos.sh` (hızlı deneme: `SKIP_NOTARIZE=1`). Değişkenler betiğin başında.
+Windows: `packaging/build_windows.ps1` (Windows makinede).
+Mac: `bash packaging/build_macos.sh` (hızlı deneme: `SKIP_NOTARIZE=1`). Değişkenler betiğin başında.

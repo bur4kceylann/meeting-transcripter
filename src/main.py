@@ -3,7 +3,7 @@
 Kullanım:
     python src/main.py                    # sistem sesini kaydet (Ctrl+C ile durdur), sonra transkript et
     python src/main.py toplanti.wav       # var olan bir ses dosyasını transkript et
-    python src/main.py --model large-v3   # en yüksek doğruluk için daha büyük model
+    python src/main.py --model medium     # farklı model
     python src/main.py --language tr      # dili elle sabitle (varsayılan: otomatik algıla)
 """
 
@@ -40,8 +40,8 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--model",
-        default="medium",
-        help="Whisper model boyutu: tiny/base/small/medium/large-v3 (varsayılan: medium)",
+        default="large-v3-turbo",
+        help="Whisper modeli: tiny/base/small/medium/large-v3/large-v3-turbo (varsayılan: large-v3-turbo)",
     )
     parser.add_argument(
         "--compute-type",
@@ -135,7 +135,7 @@ def main() -> None:
         audio_path = _record_system_audio(output_dir)
 
     model = args.model
-    if model == "medium":
+    if model == "large-v3-turbo":
         manager = ModelManager(resolve().models)
         if manager.is_ready():
             model = str(manager.model_dir)

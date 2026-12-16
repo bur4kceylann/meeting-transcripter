@@ -21,6 +21,18 @@ _SAMPLE_RATE = 16000
 _WINDOW = 30 * _SAMPLE_RATE
 _DETECTION_WINDOWS = 8
 
+# 10 dk'lık gerçek Türkçe toplantı kaydında medium + varsayılanlara göre ölçüldü
+# (M2 Pro): large-v3-turbo + bu ayarlar 167 sn yerine 87 sn sürdü ve özel adları,
+# ekleri daha doğru yazdı ("jeotermal", "çalıştığına ikna").
+TRANSCRIBE_OPTIONS = dict(
+    beam_size=5,
+    # Önceki metne koşullanma uzun kayıtlarda aynı cümlenin döngüye girip tekrar
+    # etmesine (halüsinasyon) yol açabiliyor; kapalıyken hem daha hızlı hem daha sağlam.
+    condition_on_previous_text=False,
+    vad_filter=True,  # sessiz bölümleri atla (toplantılarda uzun boşluklar olur)
+    vad_parameters=dict(min_silence_duration_ms=500, speech_pad_ms=300),
+)
+
 
 @dataclass
 class Segment:
@@ -43,8 +55,10 @@ class TranscriptResult:
 class WhisperEngine:
     def __init__(
         self,
-        model_size: str = "medium",
-        device: str = "auto",
+        model_size: str = "large-v3-turbo",
+        # "auto" Windows'ta NVIDIA kartı olan makinede CUDA'yı seçer ama cuBLAS/cuDNN
+        # paketle gelmediği için model yüklenemez; her yerde CPU güvenilir ve yeterince hızlı.
+        device: str = "cpu",
         compute_type: str = "int8_float32",
     ) -> None:
         from faster_whisper import WhisperModel
@@ -80,11 +94,7 @@ class WhisperEngine:
         if language is None:
             detected = self._detect_language(self._speech_audio(audio))
             language = detected[0] if detected else None
-        segments_iter, info = self._model.transcribe(
-            audio,
-            language=language,
-            vad_filter=True,  # sessiz bölümleri atla (toplantılarda uzun boşluklar olur)
-        )
+        segments_iter, info = self._model.transcribe(audio, language=language, **TRANSCRIBE_OPTIONS)
         segments = []
         for s in segments_iter:
             segments.append(Segment(start=s.start, end=s.end, text=s.text))

@@ -5,15 +5,12 @@ faster-whisper>=1.1.0
 httpx>=0.27
 
 # Ses yakalama
-# macOS: tools/audio_tap (Core Audio Process Tap), ek Python paketi gerekmez
-sounddevice>=0.4.6 ; sys_platform == "linux"     # PulseAudio / PipeWire monitor
-soundcard>=0.4.3 ; sys_platform == "win32"       # WASAPI loopback
+# macOS sistem sesi: tools/audio_tap (Core Audio Process Tap)
+sounddevice>=0.4.6 ; sys_platform != "win32"     # Linux monitor + macOS/Linux mikrofon
+soundcard>=0.4.6 ; sys_platform == "win32"       # WASAPI loopback + mikrofon
 
 # Ses verisi işleme / WAV yazma
 numpy>=1.24
 soundfile>=0.12.1
 
-# macOS menü çubuğu uygulaması
-rumps>=0.4.0 ; sys_platform == "darwin"
-pyobjc-framework-ServiceManagement>=10 ; sys_platform == "darwin"
-pyobjc-framework-UserNotifications>=10 ; sys_platform == "darwin"
+# Arayüz: tkinter (Python ile gelir)

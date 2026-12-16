@@ -76,3 +76,57 @@ class WriterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- toplantı adlandırma ve okunur metin ---
+
+from datetime import datetime  # noqa: E402
+
+from src.output.writer import (  # noqa: E402
+    clean_title,
+    meeting_basename,
+    paragraphs,
+    unique_path,
+    write_meeting_txt,
+)
+
+
+def test_clean_title_removes_forbidden_chars_and_keeps_turkish():
+    assert clean_title('Ürün: "yol haritası" / Q1?') == "Ürün yol haritası Q1"
+    assert clean_title("   ") == "Toplantı"
+    assert clean_title("Satış...") == "Satış"
+    assert clean_title("CON") == "CON toplantısı"
+    assert len(clean_title("a" * 200)) == 80
+
+
+def test_meeting_basename():
+    assert meeting_basename(datetime(2026, 12, 16, 9, 5), "Haftalık sync") == "2026-12-16 09.05 - Haftalık sync"
+
+
+def test_unique_path(tmp_path):
+    (tmp_path / "a.txt").write_text("x")
+    (tmp_path / "a (2).txt").write_text("x")
+    assert unique_path(tmp_path, "a", ".txt").name == "a (3).txt"
+    assert unique_path(tmp_path, "b", ".txt").name == "b.txt"
+
+
+def _result(*segs):
+    return TranscriptResult(segments=[Segment(*s) for s in segs], language="tr", language_probability=0.9)
+
+
+def test_paragraphs_split_on_pause_and_length():
+    r = _result((0, 2, " Merhaba."), (2.2, 4, " Başlayalım."), (10, 12, " Yeni konu."),
+                (12, 50, " Uzun."), (50, 75, " Daha uzun."), (75, 76, " "))
+    assert paragraphs(r) == [(0, "Merhaba. Başlayalım."), (10, "Yeni konu. Uzun."), (50, "Daha uzun.")]
+
+
+def test_write_meeting_txt(tmp_path):
+    r = _result((0, 2, " Merhaba."), (3725, 3727, " Kapanış."))
+    path = write_meeting_txt(r, tmp_path / "x.txt", title="Plan", started=datetime(2026, 1, 2, 3, 4),
+                             duration=3727.4)
+    raw = path.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")  # Not Defteri Türkçe karakterleri doğru göstersin
+    assert raw.decode("utf-8-sig") == (
+        "Plan\nTarih: 02.01.2026 03:04   Süre: 1:02:07\n\n"
+        "[0:00] Merhaba.\n\n[1:02:05] Kapanış.\n"
+    )

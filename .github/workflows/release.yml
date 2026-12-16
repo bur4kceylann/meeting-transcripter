@@ -53,7 +53,7 @@ jobs:
           python -c "
           from pathlib import Path
           from src.app.model_manager import ModelManager
-          m = ModelManager(Path('build/models'), repo='Systran/faster-whisper-tiny')
+          m = ModelManager(Path('build/models'), repo='Systran/faster-whisper-tiny', files=('config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt'), revision='main')
           m.download(lambda p: None)
           print(m.model_dir)
           "
@@ -67,19 +67,69 @@ jobs:
           SELF_TEST_MODEL: build/models/faster-whisper-tiny
         run: bash packaging/build_macos.sh
 
-      - name: GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Yeniden çalıştırmada release zaten varsa yalnızca dosyayı güncelle
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/Transkript-*.dmg --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" dist/Transkript-*.dmg \
-              --title "Transkript $GITHUB_REF_NAME" \
-              --notes-file packaging/release-notes.md
-          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/Transkript-Mac.dmg
 
       - name: Geçici anahtarları temizle
         if: always()
         run: rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+
+      - name: Etiket main üzerindeki bir commit'e mi atılmış
+        run: git merge-base --is-ancestor "$env:GITHUB_SHA" origin/main
+
+      - run: pytest
+
+      - name: Self-test modeli (tiny) ve ses dosyası
+        run: |
+          python -c "from pathlib import Path; from src.app.model_manager import ModelManager; ModelManager(Path('build/models'), repo='Systran/faster-whisper-tiny', files=('config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt'), revision='main').download(lambda p: None)"
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$PWD\build\selftest.wav")
+          $s.Speak("Hello, this is a packaging test.")
+          $s.Dispose()
+
+      - name: Derle ve kurulum dosyasını üret
+        env:
+          SELF_TEST_MODEL: build/models/faster-whisper-tiny
+          SELF_TEST_AUDIO: build/selftest.wav
+        run: ./packaging/build_windows.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/Transkript-Windows-Kurulum.exe
+
+  release:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Yeniden çalıştırmada release zaten varsa yalnızca dosyaları güncelle
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "Transkript $GITHUB_REF_NAME" \
+              --notes-file packaging/release-notes.md
+          fi

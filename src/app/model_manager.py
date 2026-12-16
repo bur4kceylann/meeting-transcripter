@@ -14,9 +14,14 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Protocol
 
-MODEL_REPO = "Systran/faster-whisper-medium"
-MODEL_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
-_URL = "https://huggingface.co/{repo}/resolve/main/{name}"
+# large-v3-turbo: medium'dan hem daha doğru hem (CPU'da) daha hızlı. Sabit bir commit'e
+# bağlı: depo değişse ya da taşınsa da herkes aynı, test edilmiş modeli indirir.
+MODEL_REPO = "dropbox-dash/faster-whisper-large-v3-turbo"
+MODEL_REVISION = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+MODEL_FILES = ("config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.json")
+# Eski sürümlerin indirdiği, artık kullanılmayan modeller (yer açmak için silinir)
+OBSOLETE_MODELS = ("faster-whisper-medium",)
+_URL = "https://huggingface.co/{repo}/resolve/{revision}/{name}"
 _CHUNK = 1 << 20
 
 
@@ -70,15 +75,24 @@ class ModelManager:
         models_dir: Path,
         repo: str = MODEL_REPO,
         files: tuple[str, ...] = MODEL_FILES,
+        revision: str = MODEL_REVISION,
         fetcher: Fetcher | None = None,
     ) -> None:
         self._repo = repo
+        self._revision = revision
         self._files = files
         self._fetcher = fetcher
         self.model_dir = models_dir / repo.split("/", 1)[1]
 
     def is_ready(self) -> bool:
         return all((self.model_dir / name).is_file() for name in self._files)
+
+    def remove_obsolete(self) -> None:
+        """Eski sürümlerden kalan modelleri siler (yaklaşık 1.5 GB yer açar)."""
+        for name in OBSOLETE_MODELS:
+            old = self.model_dir.parent / name
+            if old != self.model_dir and old.is_dir():
+                shutil.rmtree(old, ignore_errors=True)
 
     def download(self, on_progress: Callable[[float], None]) -> None:
         partial = self.model_dir.with_name(self.model_dir.name + ".partial")
@@ -99,7 +113,7 @@ class ModelManager:
 
     def _download_into(self, target: Path, on_progress: Callable[[float], None]) -> None:
         fetcher = self._fetcher or HttpxFetcher()
-        urls = {name: _URL.format(repo=self._repo, name=name) for name in self._files}
+        urls = {name: _URL.format(repo=self._repo, revision=self._revision, name=name) for name in self._files}
         sizes = {name: fetcher.size(url) for name, url in urls.items()}
         total = sum(sizes.values())
         free = shutil.disk_usage(target).free

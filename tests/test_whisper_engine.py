@@ -17,7 +17,8 @@ class FakeModel:
         self.detect_calls += 1
         return None, None, list(probs.items())
 
-    def transcribe(self, audio, language=None, vad_filter=True):
+    def transcribe(self, audio, language=None, **options):
+        self.options = options
         self.language = language
         segments = [
             SimpleNamespace(start=0.0, end=2.5, text=" Merhaba."),

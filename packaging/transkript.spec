@@ -10,12 +10,12 @@ sys.path.insert(0, str(ROOT))
 from src import __version__  # noqa: E402
 
 a = Analysis(
-    [str(ROOT / "packaging" / "entry_macos.py")],
+    [str(ROOT / "packaging" / "entry.py")],
     pathex=[str(ROOT)],
     binaries=[(str(ROOT / "build" / "audio_tap"), ".")] + collect_dynamic_libs("ctranslate2"),
-    datas=collect_data_files("faster_whisper"),
-    hiddenimports=["src.audio.capture_macos"],
-    excludes=["sounddevice", "soundcard", "tkinter"],
+    datas=collect_data_files("faster_whisper") + [(str(ROOT / "packaging" / "icon.png"), "packaging")],
+    hiddenimports=["src.audio.capture_macos", "src.audio.capture_mic"],
+    excludes=["soundcard", "rumps"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(
@@ -39,9 +39,10 @@ app = BUNDLE(
         "CFBundleDisplayName": "Transkript",
         "CFBundleShortVersionString": __version__,
         "CFBundleVersion": __version__,
-        "LSUIElement": True,
+        "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "14.4",
         "NSAudioCaptureUsageDescription": "Toplantı ve videolardaki sesi metne çevirmek için sistem sesini kaydeder.",
+        "NSMicrophoneUsageDescription": "Toplantıda senin konuştuklarının da transkripte girmesi için mikrofonu kaydeder.",
         "NSDocumentsFolderUsageDescription": "Transkriptleri Belgeler > Transkriptler klasörüne kaydetmek için.",
         "NSHumanReadableCopyright": "© 2026 Burak Ceylan",
     },

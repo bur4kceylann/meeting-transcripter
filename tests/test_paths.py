@@ -1,3 +1,7 @@
+import sys
+
+import pytest
+
 from pathlib import Path
 
 from src.app import paths
@@ -47,3 +51,11 @@ def test_recovery_dir_is_inside_state(tmp_path):
         models=tmp_path / "m", output=tmp_path / "o", logs=tmp_path / "l", state=tmp_path / "s"
     )
     assert p.recovery == tmp_path / "s" / "Kayıtlar"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="yalnızca Windows")
+def test_windows_documents_is_the_real_known_folder():
+    from src.app.paths import _windows_documents
+
+    found = _windows_documents()
+    assert found is not None and found.is_dir()

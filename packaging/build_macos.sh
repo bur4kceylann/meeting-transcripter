@@ -18,7 +18,8 @@ IDENTITY="${SIGN_IDENTITY:-Developer ID Application: BURAK CEYLAN (4F8TVA268Y)}"
 ENTITLEMENTS="packaging/entitlements.plist"
 VERSION="$("$PY" -c 'from src import __version__; print(__version__)')"
 APP="dist/Transkript.app"
-DMG="dist/Transkript-$VERSION.dmg"
+# Sabit ad: README'deki "son sürümü indir" bağlantısı her sürümde çalışsın
+DMG="dist/Transkript-Mac.dmg"
 
 echo "==> audio_tap derleniyor"
 mkdir -p build
@@ -43,7 +44,7 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 if [[ -n "${SELF_TEST_MODEL:-}" ]]; then
   echo "==> Self-test (imzalı paket, hardened runtime)"
   say -o build/selftest.aiff "Hello, this is a packaging test."
-  "$APP/Contents/MacOS/Transkript" --self-test "$SELF_TEST_MODEL" build/selftest.aiff > build/selftest.txt
+  "$APP/Contents/MacOS/Transkript" --self-test "$SELF_TEST_MODEL" build/selftest.aiff "$ROOT/build/selftest.txt"
   cat build/selftest.txt
   grep -qi "test" build/selftest.txt
   # Paket kendi ikilisini alt süreç olarak (ör. multiprocessing resource_tracker) yetim bırakmamalı
