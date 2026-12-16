@@ -1,5 +1,7 @@
 # Yerel konuşma-metin (offline, CTranslate2 tabanlı)
 faster-whisper>=1.1.0
+# PyAV 19 av.open'dan metadata_errors'ı kaldırdı; faster-whisper 1.2.1 decode_audio onu geçiriyor ve düşüyor
+av>=14,<19
 
 # Model indirme (ilk açılışta, ilerleme göstererek)
 httpx>=0.27
