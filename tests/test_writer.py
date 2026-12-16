@@ -126,7 +126,7 @@ def test_write_meeting_txt(tmp_path):
                              duration=3727.4)
     raw = path.read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")  # Not Defteri Türkçe karakterleri doğru göstersin
-    assert raw.decode("utf-8-sig") == (
+    assert raw.decode("utf-8-sig").replace("\r\n", "\n") == (
         "Plan\nTarih: 02.01.2026 03:04   Süre: 1:02:07\n\n"
         "[0:00] Merhaba.\n\n[1:02:05] Kapanış.\n"
     )

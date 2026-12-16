@@ -60,8 +60,8 @@ def _windows_documents() -> Path | None:
         return None
 
 
-def documents_dir(platform: str, home: Path) -> Path:
-    if platform == "win32" and sys.platform == "win32":
+def documents_dir(platform: str, home: Path, use_known_folders: bool = True) -> Path:
+    if use_known_folders and platform == "win32" and sys.platform == "win32":
         found = _windows_documents()
         if found:
             return found
@@ -80,6 +80,7 @@ def resolve(
 ) -> AppPaths:
     frozen = is_frozen() if frozen is None else frozen
     platform = sys.platform if platform is None else platform
+    use_known_folders = home is None  # testler sahte ev klasörü verince gerçek klasöre bakma
     home = Path.home() if home is None else home
     env = os.environ if env is None else env
 
@@ -90,7 +91,7 @@ def resolve(
             logs=_PROJECT_ROOT / "logs",
             state=_PROJECT_ROOT / ".state",
         )
-    output = documents_dir(platform, home) / "Transkriptler"
+    output = documents_dir(platform, home, use_known_folders) / "Transkriptler"
     if platform == "darwin":
         support = home / "Library" / "Application Support" / APP_NAME
         return AppPaths(models=support / "models", output=output,

@@ -11,6 +11,8 @@ import numpy as np
 import pytest
 
 from src.audio.capture_macos import MacOSCapture
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="yalnızca macOS")
 from src.audio.platform_detect import CapturePermissionError
 
 
@@ -23,7 +25,7 @@ def frozen_clock(request, monkeypatch):
 
 def _fake_helper(tmp_path, body: str):
     script = tmp_path / "fake_tap"
-    script.write_text(
+    script.write_text(encoding="utf-8", data=
         f"#!{sys.executable}\n"
         + textwrap.dedent(
             """

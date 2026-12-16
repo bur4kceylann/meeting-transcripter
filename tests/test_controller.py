@@ -243,7 +243,7 @@ def test_interruption_after_user_stopped_is_ignored(env):
 
 def test_wav_write_failure_falls_back_to_app_folder(env):
     # Review #1: Belgeler'e yazılamazsa (izin yok / disk) kayıt kaybolmamalı
-    (env.tmp / "out").write_text("klasör değil, dosya")  # mkdir başarısız olur
+    (env.tmp / "out").write_text("klasör değil, dosya", encoding="utf-8")  # mkdir başarısız olur
     c = env.make()
     c.start()
     c.toggle()
